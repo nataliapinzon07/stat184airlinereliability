@@ -1,0 +1,372 @@
+---
+title: "Are Budget Airlines Really Less Reliable?"
+author: "Natalia Pinzon"
+date: today
+format:
+  html:
+    toc: true
+    embed-resources: true
+  docx:
+    toc: true
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+library(tidyverse)
+
+# Select 500 flights from each airline category.
+sample_flights <- function(data) {
+  data |>
+    filter(MKT_UNIQUE_CARRIER %in%
+             c("AA", "DL", "UA", "WN", "NK", "F9")) |>
+    mutate(airline_type = if_else(
+      MKT_UNIQUE_CARRIER %in% c("WN", "NK", "F9"),
+      "Budget", "Traditional"
+    )) |>
+    group_by(airline_type) |>
+    slice_sample(n = 500) |>
+    ungroup()
+}
+```
+
+# Introduction
+
+Are budget airlines really less reliable than traditional airlines? When booking flights, travelers often consider ticket prices alongside the reliability of an airline. Budget airlines offer more affordable options, but some travelers may assume that lower prices come with more delays and cancellations.
+
+The purpose of this project is to determine whether budget airlines experience more flight delays and cancellations than traditional airlines. I initially expected budget airlines to have higher delay and cancellation rates. To investigate this question, I used flight performance data from January through March 2025 and compared three budget airlines with three traditional airlines using descriptive statistics, visualizations, and hypothesis testing.
+
+# Data
+
+The data was obtained from the Bureau of Transportation Statistics (BTS) Marketing Carrier On-Time Performance database. This database contains flight performance information reported by airlines, including departure delays, arrival delays, cancellations, and diversions. Each row represents an individual scheduled flight.
+
+I selected Southwest, Spirit, and Frontier as budget airlines and American, Delta, and United as traditional airlines. The analysis focuses on domestic flight records from January through March 2025. Airlines outside these six were excluded, and the dataset does not represent international flights or flight performance throughout the entire year.
+
+```{r}
+#| label: load-data
+flights_raw <- read_csv(
+  "data/raw/T_ONTIME_MARKETING_20261109_155256/T_ONTIME_MARKETING.csv"
+)
+
+february_raw <- read_csv(
+  "data/raw/T_ONTIME_MARKETINGfeb.csv"
+)
+
+march_raw <- read_csv(
+  "data/raw/T_ONTIME_MARKETINGmarch.csv"
+)
+```
+
+```{r}
+#| label: check-data
+identical(names(flights_raw), names(february_raw))
+identical(names(flights_raw), names(march_raw))
+
+nrow(flights_raw)
+nrow(february_raw)
+nrow(march_raw)
+```
+The three original datasets contained a combined total of `r format(nrow(flights_raw) + nrow(february_raw) + nrow(march_raw), big.mark = ",")` flight records, with `r ncol(flights_raw)` variables in each dataset.
+
+
+```{r}
+#| label: tbl-variables
+#| tbl-cap: "Variables used in the flight reliability analysis"
+
+variable_table <- tibble(
+  Variable = c(
+    "YEAR", "MONTH", "MKT_UNIQUE_CARRIER",
+    "ARR_DELAY", "ARR_DEL15", "DEP_DELAY",
+    "CANCELLED", "DIVERTED", "airline_type"
+  ),
+  Type = c(
+    "Numeric", "Numeric", "Categorical",
+    "Numeric", "Binary", "Numeric",
+    "Binary", "Binary", "Categorical"
+  ),
+  Units = c(
+    "Year", "Month", "Airline code",
+    "Minutes", "0 or 1", "Minutes",
+    "0 or 1", "0 or 1", "Category"
+  ),
+  Description = c(
+    "Year of flight",
+    "Month of flight",
+    "Marketing airline",
+    "Arrival delay",
+    "Arrival delay of at least 15 minutes",
+    "Departure delay",
+    "Whether the flight was cancelled",
+    "Whether the flight was diverted",
+    "Budget or traditional airline (derived)"
+  )
+)
+
+knitr::kable(variable_table)
+```
+
+@tbl-variables describes the main variables used to evaluate flight reliability, including the airline classification created during data wrangling.
+
+
+# Wrangling
+
+We selected three budget airlines and three traditional airlines. To create a balanced and manageable dataset, we randomly sampled 500 flights from each airline category per month.
+
+```{r}
+#| label: sample-data
+set.seed(184)
+
+january_sample <- sample_flights(flights_raw)
+february_sample <- sample_flights(february_raw)
+march_sample <- sample_flights(march_raw)
+```
+
+```{r}
+#| label: combine-data
+flights_combined <- bind_rows(
+  january_sample,
+  february_sample,
+  march_sample
+)
+```
+
+To identify individual airlines by name, we created an airline lookup table and joined it to our combined flight dataset using the marketing carrier code.
+
+```{r}
+#| label: join-airlines
+
+airline_lookup <- tibble(
+  MKT_UNIQUE_CARRIER = c("AA", "DL", "UA", "WN", "NK", "F9"),
+  airline_name = c(
+    "American", "Delta", "United",
+    "Southwest", "Spirit", "Frontier"
+  )
+)
+
+flights_joined <- flights_combined |>
+  left_join(airline_lookup, by = "MKT_UNIQUE_CARRIER")
+
+nrow(flights_combined)
+nrow(flights_joined)
+sum(is.na(flights_joined$airline_name))
+
+glimpse(flights_joined)
+```
+The dataset contained `r nrow(flights_combined)` observations before the join and `r nrow(flights_joined)` observations afterward. No observations were lost or duplicated, and all airline codes were successfully matched to their corresponding airline names.
+
+```{r}
+#| label: tbl-airline-counts
+#| tbl-cap: "Sample representation by individual airline"
+
+airline_counts <- flights_joined |>
+  count(airline_type, airline_name)
+
+knitr::kable(airline_counts)
+```
+
+@tbl-airline-counts shows how individual airlines are represented within each airline category. Although the categories have equal sample sizes, individual airlines have different numbers of observations.
+
+```{r}
+#| label: check-sample
+dim(flights_combined)
+
+flights_combined |>
+  count(MONTH, airline_type)
+```
+
+# Exploring
+```{r}
+#| label: check-missing
+
+flights_combined |>
+  summarise(
+    missing_arrival = sum(is.na(ARR_DELAY)),
+    missing_departure = sum(is.na(DEP_DELAY)),
+    missing_cancelled = sum(is.na(CANCELLED)),
+    cancelled_flights = sum(CANCELLED == 1, na.rm = TRUE),
+    diverted_flights = sum(DIVERTED == 1, na.rm = TRUE)
+  )
+```
+There were `r sum(is.na(flights_combined$ARR_DELAY))` missing arrival delay values and `r sum(is.na(flights_combined$DEP_DELAY))` missing departure delay values. These missing values were excluded from their respective delay calculations. However, cancelled flights were retained when calculating cancellation rates. No cancellation status values were missing, allowing all sampled flights to be included in the cancellation analysis.
+
+
+```{r}
+#| label: tbl-summary
+#| tbl-cap: "Flight reliability by airline type"
+
+flight_summary <- flights_combined |>
+  group_by(airline_type) |>
+  summarise(
+    total_flights = n(),
+    mean_delay = mean(ARR_DELAY, na.rm = TRUE),
+    median_delay = median(ARR_DELAY, na.rm = TRUE),
+    sd_delay = sd(ARR_DELAY, na.rm = TRUE),
+    delayed_pct = mean(ARR_DEL15, na.rm = TRUE) * 100,
+    cancelled_pct = mean(CANCELLED, na.rm = TRUE) * 100
+  )
+
+knitr::kable(flight_summary, digits = 2)
+```
+@tbl-summary shows that budget airlines had lower average arrival delays, delay rates, and cancellation rates than traditional airlines. The median arrival delays were negative for both categories, indicating that the typical flight arrived early. Both groups had similar standard deviations, suggesting comparable variability in arrival delays. The differences between the means and medians are consistent with the right-skewed distributions.
+
+```{r}
+#| label: fig-delay-distribution
+#| fig-cap: "Distribution of arrival delays by airline type"
+#| fig-alt: "Histograms comparing arrival delays for budget and traditional airlines."
+
+flights_combined |>
+  filter(!is.na(ARR_DELAY)) |>
+  ggplot(aes(x = ARR_DELAY, fill = airline_type)) +
+  geom_histogram(binwidth = 15, color = "white") +
+  facet_wrap(~ airline_type) +
+  labs(
+    title = "Distribution of Flight Arrival Delays",
+    x = "Arrival delay (minutes)",
+    y = "Number of flights"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+@fig-delay-distribution shows that both budget and traditional airlines have right-skewed arrival delay distributions. Most flights arrive early or close to their scheduled arrival time, while a smaller number experience significant delays. Both distributions contain extreme values, which may influence the average arrival delay. These observations were retained because unusually long delays are relevant to airline reliability.
+
+# Analysis
+We want to determine whether there is a statistically significant difference in average arrival delays between budget and traditional airlines.
+
+- Null hypothesis (H0): The mean arrival delay is the same for both airline types.
+- Alternative hypothesis (HA): The mean arrival delay differs between the two airline types.
+
+Although arrival delays are right-skewed and contain extreme values, the large sample sizes support the use of a Welch two-sample t-test. The proportion tests compare binary outcomes between the two airline categories. Flights were randomly sampled within each category and month. However, flights may share routes, airports, or weather conditions, which could affect the independence assumption and the accuracy of the statistical tests.
+
+```{r}
+#| label: delay-test
+
+delay_test <- t.test(
+  ARR_DELAY ~ airline_type,
+  data = flights_combined
+)
+
+delay_test
+```
+
+The average arrival delay for budget airlines was `r round(delay_test$estimate[1], 2)` minutes, compared to `r round(delay_test$estimate[2], 2)` minutes for traditional airlines. Although budget airlines had a lower average delay in our sample, the p-value of `r round(delay_test$p.value, 3)` is greater than the significance level of 0.05. Therefore, we fail to reject the null hypothesis. The 95% confidence interval ranges from `r round(delay_test$conf.int[1], 2)` to `r round(delay_test$conf.int[2], 2)` minutes and includes zero. This suggests that there is insufficient evidence of a difference in mean arrival delays between the two airline categories.
+
+To further evaluate airline reliability, we conducted a two-proportion test to determine whether cancellation rates differ between budget and traditional airlines.
+
+- H0: The cancellation rates are equal.
+- HA: The cancellation rates are different.
+
+```{r}
+#| label: cancellation-test
+
+cancellation_counts <- flights_combined |>
+  filter(!is.na(CANCELLED)) |>
+  group_by(airline_type) |>
+  summarise(
+    cancelled = sum(CANCELLED == 1),
+    total = n()
+  )
+
+cancellation_test <- prop.test(
+  cancellation_counts$cancelled,
+  cancellation_counts$total
+)
+
+cancellation_test
+```
+Budget airlines had a cancellation rate of `r round(cancellation_test$estimate[1] * 100, 2)`%, compared to `r round(cancellation_test$estimate[2] * 100, 2)`% for traditional airlines. The p-value of `r round(cancellation_test$p.value, 3)` is below the significance level of 0.05, so we reject the null hypothesis. The 95% confidence interval ranges from `r round(cancellation_test$conf.int[1] * 100, 2)` to `r round(cancellation_test$conf.int[2] * 100, 2)` percentage points and does not include zero. This provides evidence that budget airlines had a lower cancellation rate during the period studied. However, this does not establish that airline type causes differences in cancellation rates.
+
+We also examined whether the proportion of flights arriving at least 15 minutes late differed between airline categories.
+
+- H0: Both airline types have equal arrival delay rates.
+- HA: The arrival delay rates are different.
+
+```{r}
+#| label: delay-proportion-test
+
+delay_counts <- flights_combined |>
+  filter(!is.na(ARR_DEL15)) |>
+  group_by(airline_type) |>
+  summarise(
+    delayed = sum(ARR_DEL15 == 1),
+    total = n()
+  )
+
+delay_proportion_test <- prop.test(
+  delay_counts$delayed,
+  delay_counts$total
+)
+
+delay_proportion_test
+```
+The percentage of flights arriving at least 15 minutes late was `r round(delay_proportion_test$estimate[1] * 100, 2)`% for budget airlines and `r round(delay_proportion_test$estimate[2] * 100, 2)`% for traditional airlines. Since the p-value of `r round(delay_proportion_test$p.value, 3)` is below 0.05, we reject the null hypothesis. The confidence interval does not include zero, providing evidence that budget airlines had a lower arrival delay rate during the period studied. This comparison excludes flights with missing arrival delay information.
+
+# Graphics
+```{r}
+#| label: fig-average-delay
+#| fig-cap: "Average arrival delay by airline type"
+#| fig-alt: "Bar chart comparing average arrival delays for budget and traditional airlines."
+
+ggplot(flight_summary,
+       aes(x = airline_type, y = mean_delay,
+           fill = airline_type)) +
+  geom_col(width = 0.5) +
+  geom_text(
+    aes(label = round(mean_delay, 2)),
+    vjust = -0.5
+  ) +
+  labs(
+    title = "Average Arrival Delay by Airline Type",
+    x = "Airline type",
+    y = "Average arrival delay (minutes)"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+@fig-average-delay shows that budget airlines had a lower average arrival delay than traditional airlines in our sample. This was unexpected, since we initially predicted that budget airlines would be less reliable. However, our hypothesis test showed that this difference was not statistically significant.
+
+```{r}
+#| label: fig-cancellation
+#| fig-cap: "Flight cancellation rates by airline type"
+#| fig-alt: "Bar chart comparing cancellation percentages for budget and traditional airlines."
+
+ggplot(flight_summary,
+       aes(x = airline_type, y = cancelled_pct,
+           fill = airline_type)) +
+  geom_col(width = 0.5) +
+  geom_text(
+    aes(label = paste0(round(cancelled_pct, 2), "%")),
+    vjust = -0.5
+  ) +
+  labs(
+    title = "Flight Cancellation Rates by Airline Type",
+    x = "Airline type",
+    y = "Cancellation rate (%)",
+    caption = "Source: Bureau of Transportation Statistics, 2025"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+@fig-cancellation shows that traditional airlines had a higher cancellation rate than budget airlines in our sample. This finding was contrary to our initial expectations and suggests that lower ticket prices do not necessarily correspond to lower flight reliability.
+
+# Conclusion
+
+The results did not support my initial expectation that budget airlines would be less reliable than traditional airlines. Budget airlines had significantly lower cancellation rates and were less likely to arrive at least 15 minutes late. Although budget airlines also had lower average arrival delays, this difference was not statistically significant.
+
+One limitation is that my data only covers January through March 2025, meaning the results may not represent other seasons. Another limitation is that individual airlines were not equally represented within each category. Factors such as weather, airport congestion, and flight routes may also influence reliability.
+
+With more time, I would analyze an entire year of flight data and consider additional factors that could influence delays and cancellations. Overall, my findings suggest that budget airlines are not necessarily less reliable than traditional airlines.
+
+# AI Use
+
+# References
+- Bureau of Transportation Statistics. (2025). Marketing Carrier On-Time Performance (Beginning January 2018). U.S. Department of Transportation. https://www.transtats.bts.gov/
+
+- R Core Team. R: A Language and Environment for Statistical Computing. https://www.r-project.org/
+
+- Wickham, H., et al. (2019). Welcome to the tidyverse. Journal of Open Source Software, 4(43), 1686. https://doi.org/10.21105/joss.01686
+
+- Wickham, H. (2016). ggplot2: Elegant Graphics for Data Analysis. Springer.
+
