@@ -48,5 +48,4 @@ The datasets contain domestic U.S. flight records from January through March.
 5. Restart R and click Render.
 
 ## AI Use
-
-ChatGPT was used to assist with project planning, R programming, debugging, statistical interpretation, and report organization.
+No AI was used for this project.
