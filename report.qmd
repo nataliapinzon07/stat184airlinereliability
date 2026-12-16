@@ -113,7 +113,7 @@ knitr::kable(variable_table)
 
 # Wrangling
 
-We selected three budget airlines and three traditional airlines. To create a balanced and manageable dataset, we randomly sampled 500 flights from each airline category per month.
+I selected three budget airlines and three traditional airlines. To create a balanced and manageable dataset, I randomly sampled 500 flights from each airline category per month.
 
 ```{r}
 #| label: sample-data
@@ -133,7 +133,7 @@ flights_combined <- bind_rows(
 )
 ```
 
-To identify individual airlines by name, we created an airline lookup table and joined it to our combined flight dataset using the marketing carrier code.
+To identify individual airlines by name, I created an airline lookup table and joined it to my combined flight dataset using the marketing carrier code.
 
 ```{r}
 #| label: join-airlines
@@ -233,7 +233,7 @@ flights_combined |>
 @fig-delay-distribution shows that both budget and traditional airlines have right-skewed arrival delay distributions. Most flights arrive early or close to their scheduled arrival time, while a smaller number experience significant delays. Both distributions contain extreme values, which may influence the average arrival delay. These observations were retained because unusually long delays are relevant to airline reliability.
 
 # Analysis
-We want to determine whether there is a statistically significant difference in average arrival delays between budget and traditional airlines.
+I want to determine whether there is a statistically significant difference in average arrival delays between budget and traditional airlines.
 
 - Null hypothesis (H0): The mean arrival delay is the same for both airline types.
 - Alternative hypothesis (HA): The mean arrival delay differs between the two airline types.
@@ -251,9 +251,9 @@ delay_test <- t.test(
 delay_test
 ```
 
-The average arrival delay for budget airlines was `r round(delay_test$estimate[1], 2)` minutes, compared to `r round(delay_test$estimate[2], 2)` minutes for traditional airlines. Although budget airlines had a lower average delay in our sample, the p-value of `r round(delay_test$p.value, 3)` is greater than the significance level of 0.05. Therefore, we fail to reject the null hypothesis. The 95% confidence interval ranges from `r round(delay_test$conf.int[1], 2)` to `r round(delay_test$conf.int[2], 2)` minutes and includes zero. This suggests that there is insufficient evidence of a difference in mean arrival delays between the two airline categories.
+The average arrival delay for budget airlines was `r round(delay_test$estimate[1], 2)` minutes, compared to `r round(delay_test$estimate[2], 2)` minutes for traditional airlines. Although budget airlines had a lower average delay in my sample, the p-value of `r round(delay_test$p.value, 3)` is greater than the significance level of 0.05. Therefore, we fail to reject the null hypothesis. The 95% confidence interval ranges from `r round(delay_test$conf.int[1], 2)` to `r round(delay_test$conf.int[2], 2)` minutes and includes zero. This suggests that there is insufficient evidence of a difference in mean arrival delays between the two airline categories.
 
-To further evaluate airline reliability, we conducted a two-proportion test to determine whether cancellation rates differ between budget and traditional airlines.
+To further evaluate airline reliability, I conducted a two-proportion test to determine whether cancellation rates differ between budget and traditional airlines.
 
 - H0: The cancellation rates are equal.
 - HA: The cancellation rates are different.
@@ -278,7 +278,7 @@ cancellation_test
 ```
 Budget airlines had a cancellation rate of `r round(cancellation_test$estimate[1] * 100, 2)`%, compared to `r round(cancellation_test$estimate[2] * 100, 2)`% for traditional airlines. The p-value of `r round(cancellation_test$p.value, 3)` is below the significance level of 0.05, so we reject the null hypothesis. The 95% confidence interval ranges from `r round(cancellation_test$conf.int[1] * 100, 2)` to `r round(cancellation_test$conf.int[2] * 100, 2)` percentage points and does not include zero. This provides evidence that budget airlines had a lower cancellation rate during the period studied. However, this does not establish that airline type causes differences in cancellation rates.
 
-We also examined whether the proportion of flights arriving at least 15 minutes late differed between airline categories.
+I also examined whether the proportion of flights arriving at least 15 minutes late differed between airline categories.
 
 - H0: Both airline types have equal arrival delay rates.
 - HA: The arrival delay rates are different.
@@ -325,7 +325,7 @@ ggplot(flight_summary,
   theme_minimal() +
   theme(legend.position = "none")
 ```
-@fig-average-delay shows that budget airlines had a lower average arrival delay than traditional airlines in our sample. This was unexpected, since we initially predicted that budget airlines would be less reliable. However, our hypothesis test showed that this difference was not statistically significant.
+@fig-average-delay shows that budget airlines had a lower average arrival delay than traditional airlines in my sample. This was unexpected, since I initially predicted that budget airlines would be less reliable. However, my hypothesis test showed that this difference was not statistically significant.
 
 ```{r}
 #| label: fig-cancellation
@@ -341,7 +341,7 @@ ggplot(flight_summary,
     vjust = -0.5
   ) +
   labs(
-    title = "Flight Cancellation Rates by Airline Type",
+    title = "Traditional Airlines Had Higher Cancellation Rates",
     x = "Airline type",
     y = "Cancellation rate (%)",
     caption = "Source: Bureau of Transportation Statistics, 2025"
@@ -349,7 +349,7 @@ ggplot(flight_summary,
   theme_minimal() +
   theme(legend.position = "none")
 ```
-@fig-cancellation shows that traditional airlines had a higher cancellation rate than budget airlines in our sample. This finding was contrary to our initial expectations and suggests that lower ticket prices do not necessarily correspond to lower flight reliability.
+@fig-cancellation shows that traditional airlines had a higher cancellation rate than budget airlines in my sample. This finding was contrary to my initial expectations and suggests that lower ticket prices do not necessarily correspond to lower flight reliability.
 
 # Conclusion
 
